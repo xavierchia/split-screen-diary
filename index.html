@@ -53,10 +53,11 @@ button.cam{position:absolute;right:12px;top:calc(var(--h,36%) - 54px);min-height
     <figure class="pup" id="pup"><blockquote id="quote"></blockquote><figcaption id="who"></figcaption></figure>
     <div class="live" id="live" role="img" aria-label="Camera on" hidden></div>
     <button class="cam" id="cam" type="button">Turn camera on</button>
+    <p id="msg" role="alert"></p>
     <div class="count" id="count" hidden></div>
     <div class="acts"><button class="go" id="make" type="submit" form="form">Start recording</button><button class="go" id="fin" type="button" hidden>Finish</button><button id="stop" type="button" hidden>Cancel</button></div>
   </div>
-  <p id="msg" role="alert"></p><p id="sr" class="sr" role="status"></p>
+  <p id="sr" class="sr" role="status"></p>
 </section>
 <style>
 form,.side{display:grid;gap:22px;align-content:start}
@@ -70,7 +71,7 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--go)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #wordf label:not(.sr){display:block;margin-top:12px}
 #word{width:100%;min-height:46px;padding:8px 14px;font-family:inherit;font-size:16px;font-weight:600;border:2px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink)}
-#msg{font-weight:600;text-align:center;max-width:34ch}
+#msg{position:absolute;left:12px;right:44px;top:12px;padding:10px 14px;border-radius:12px;background:#fff;color:#a3122a;font-size:14px;line-height:1.4;font-weight:600;box-shadow:0 3px 14px #0006;pointer-events:none}
 #msg:empty{display:none}
 #out{display:grid;gap:16px;border-top:2px solid var(--line);padding-top:22px}
 .clip{position:relative;width:min(230px,62%)}#del{position:absolute;right:8px;top:8px;width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:#fffc;color:#22252b;display:grid;place-items:center}
@@ -402,20 +403,24 @@ $('pup').onclick=()=>{if(!$('cam').disabled&&!waiting)$('cam').onclick()};
 function camOff(){if(!live)return;const s=live;live=null;s.getTracks().forEach(t=>t.stop());vid.srcObject=null;camIcon(0);$('live').hidden=true}
 $('cam').onclick=async()=>{
   if(live){camOff();return say('')}
-  $('cam').disabled=true;$('cam').textContent='Allow camera…';hush('Allow the camera if your browser asks.');
+  let slow=0;$('cam').disabled=true;$('cam').textContent='Allow camera…';hush('Allow the camera if your browser asks.');
   try{
     if(!navigator.mediaDevices?.getUserMedia)throw{name:'None'};
-    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:false});
+    slow=setTimeout(()=>say('Still waiting for the camera. Look for a permission question near the address bar.'),5000);
+    const ask=v=>navigator.mediaDevices.getUserMedia({video:v,audio:false});
+    const s=await ask({facingMode:'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}).catch(e=>{if(/NotAllowed|NotFound|Security/.test(e.name))throw e;return ask(true)});
     live=s;vid.srcObject=s;vid.play().catch(()=>{});
     s.getVideoTracks()[0].addEventListener('ended',()=>{if(live===s){halt('The camera stopped. Turn it on and record again.');camOff()}});
     camIcon(1);$('live').hidden=false;hush('Drag your picture to move it.');
   }catch(e){
-    camIcon(0);say(e.name==='NotFoundError'?'No camera was found. Connect a camera, then try again.':
-      e.name==='NotReadableError'?'Another app is using the camera. Close that app, then click Turn camera on again.':
-      e.name==='NotAllowedError'?'The camera is blocked here. If you just allowed it, click Turn camera on again. If not, open this page in Chrome or Safari.':
-      'The camera did not start. Reload the page and try again.');
+    camIcon(0);
+    say(!window.isSecureContext?'The camera needs a secure address. Open this page with https:// at the start.':
+      e.name==='NotFoundError'?'No camera was found. Connect a camera, then try again.':
+      e.name==='NotReadableError'||e.name==='AbortError'?'Another tab or app is using the camera. Close it, then click Turn camera on again.':
+      e.name==='NotAllowedError'?(window.claude?'The camera is blocked here. If you just allowed it, click Turn camera on again. If not, open this page in Chrome or Safari.':'The camera is blocked for this site. Click the icon next to the address, allow the camera, then reload the page.'):
+      'The camera did not start ('+(e.name||'unknown')+'). Reload the page and try again.');
   }
-  $('cam').disabled=false;
+  clearTimeout(slow);$('cam').disabled=false;
 };
 
 /* recording */
