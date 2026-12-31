@@ -57,7 +57,7 @@ button.cam{position:absolute;right:12px;top:calc(var(--h,36%) - 54px);min-height
     <div class="count" id="count" hidden></div>
     <div class="acts"><button class="go" id="make" type="submit" form="form">Start recording</button><button class="go" id="fin" type="button" hidden>Finish</button><button id="stop" type="button" hidden>Cancel</button></div>
   </div>
-  <p id="sr" class="sr" role="status"></p>
+  <p id="sr" class="sr" role="status"></p><p id="secs" role="timer"></p>
 </section>
 <style>
 form,.side{display:grid;gap:22px;align-content:start}
@@ -69,8 +69,10 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--go)}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 22px}
 .sw{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.sw input{width:22px;height:22px;margin:0;accent-color:var(--go)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#lookl{display:block;margin:12px 0 6px}#looks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#looks button{padding:2px;min-height:44px;border-radius:10px;border-width:2px;border-color:transparent;background:#e2e1de}#looks [aria-pressed=true]{border-color:var(--go)}#looks canvas{display:block;width:100%;pointer-events:none}
 #wordf label:not(.sr){display:block;margin-top:12px}
 #word{width:100%;min-height:46px;padding:8px 14px;font-family:inherit;font-size:16px;font-weight:600;border:2px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink)}
+#secs{min-height:26px;font-weight:700;font-variant-numeric:tabular-nums}
 #msg{position:absolute;left:12px;right:44px;top:12px;padding:10px 14px;border-radius:12px;background:#fff;color:#a3122a;font-size:14px;line-height:1.4;font-weight:600;box-shadow:0 3px 14px #0006;pointer-events:none}
 #msg:empty{display:none}
 #out{display:grid;gap:16px;border-top:2px solid var(--line);padding-top:22px}
@@ -93,7 +95,7 @@ dialog{border:0;border-radius:18px;padding:24px;max-width:min(340px,90vw);backgr
   <div class="f" style="gap:10px"><h1>Split screen diary</h1><ol><li>Click “Start recording”.</li><li>Start writing.</li><li>Press “Finish” when you’re done.</li></ol></div>
   <div class="two">
     <div class="f"><span class="lab">Sound</span><label class="sw"><input type="checkbox" id="mic">Use my microphone</label></div>
-    <div class="f"><span class="lab">Title</span><label class="sw"><input type="checkbox" id="redact">Add a title</label><div id="wordf" hidden><label for="word" class="sr">Title</label><input type="text" id="word" maxlength="24" value="Title" placeholder="Title" autocomplete="off"><label for="bsize">Title size</label><input type="range" id="bsize" min="12" max="100" value="40"></div></div>
+    <div class="f"><span class="lab">Title</span><label class="sw"><input type="checkbox" id="redact">Add a title</label><div id="wordf" hidden><label for="word" class="sr">Title</label><input type="text" id="word" maxlength="24" value="Title" placeholder="Title" autocomplete="off"><span class="lab" id="lookl">Title style</span><div id="looks" role="group" aria-labelledby="lookl"></div><label for="bsize">Title size</label><input type="range" id="bsize" min="12" max="100" value="40"></div></div>
     <div class="f"><label for="split">Selfie height</label><input type="range" id="split" min="25" max="60" value="36"></div>
     <div class="f"><label for="res">Video quality</label><select id="res"><option value="1080">1080p</option><option value="720">720p, for older devices</option></select></div>
   </div>
@@ -127,12 +129,12 @@ const say=m=>{$('msg').textContent=m;$('sr').textContent=''},hush=m=>{$('msg').t
 
 document.fonts?.addEventListener?.('loadingdone',()=>{wid.clear();lay=null});
 
-let savedRed=null;
+let savedRed=null,savedLook='';
 /* settings come back on the next visit; every entry starts empty */
-try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)for(const k of ['split','res'])if(s[k])$(k).value=s[k];if(s&&s.redact)$('redact').checked=true;if(s&&s.red)savedRed=s.red;if(s&&s.bsize)$('bsize').value=s.bsize;if(s&&typeof s.word==='string'&&s.word!=='REDACTED')$('word').value=s.word;if(s&&Date.now()-s.asked<12e4)$('mic').checked=true}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)for(const k of ['split','res'])if(s[k])$(k).value=s[k];if(s&&s.redact)$('redact').checked=true;if(s&&s.red)savedRed=s.red;if(s&&s.style)savedLook=s.style;if(s&&s.bsize)$('bsize').value=s.bsize;if(s&&typeof s.word==='string'&&s.word!=='REDACTED')$('word').value=s.word;if(s&&Date.now()-s.asked<12e4)$('mic').checked=true}catch(e){}
 text=words.value='';sty=[];pen=base;
 let asked=0; // when the microphone was last requested: allowing it can reload the page
-function store(){if(rec||waiting)return;try{localStorage.setItem(KEY,JSON.stringify({split:$('split').value,res:$('res').value,redact:$('redact').checked,red,word:$('word').value,bsize:$('bsize').value,asked}))}catch(e){}}
+function store(){if(rec||waiting)return;try{localStorage.setItem(KEY,JSON.stringify({split:$('split').value,res:$('res').value,redact:$('redact').checked,red,word:$('word').value,bsize:$('bsize').value,style:STYLES[look][0],asked}))}catch(e){}}
 
 const lineStyle=a=>sty[a]||sty[a-1]||base; // style of an empty line
 const penAt=a=>a===0||text[a-1]==='\n'?lineStyle(a):sty[a-1]||base;
@@ -286,14 +288,40 @@ function dragCam(p){
 /* title bar: a black bar on the camera picture that the user drags into place */
 let rolling=false; // true from the countdown until the take ends
 let red=savedRed||{x:540,y:250,w:430,h:112};
-function redBox(){const H=barY();red.w=$('bsize').value*10.8;red.h=Math.min(H,red.w*.26);red.x=Math.max(0,Math.min(1080,red.x));red.y=Math.max(0,Math.min(H,red.y));return {l:red.x-red.w/2,t:red.y-red.h/2,r:red.x+red.w/2,b:red.y+red.h/2}}
+function redBox(){const H=barY();red.w=$('bsize').value*10.8;red.h=red.w*STYLES[look][1];red.x=Math.max(0,Math.min(1080,red.x));red.y=Math.max(0,Math.min(H,red.y));return {l:red.x-red.w/2,t:red.y-red.h/2,r:red.x+red.w/2,b:red.y+red.h/2}}
 function onRed(p){if(!live||!$('redact').checked)return '';const b=redBox();return p.x>b.l-14&&p.x<b.r+14&&p.y>b.t-14&&p.y<b.b+14?'move':''}
 function dragRed(p){red.x=drag.o.x+p.x-drag.x;red.y=drag.o.y+p.y-drag.y;if(Math.hypot(p.x-drag.x,p.y-drag.y)>6)red.moved=true}
-function drawRed(h){
-  const b=redBox();g.save();g.beginPath();g.rect(0,0,1080,h);g.clip();g.fillStyle='#000';g.fillRect(b.l,b.t,red.w,red.h);
-  g.fillStyle='#fff';const t=red.moved||rolling?$('word').value.trim():'drag me',F='px "Courier New",Courier,monospace';g.font='700 100'+F;const fs=Math.min(red.h*.56,t?red.w*.9/g.measureText(t).width*100:1);g.font='700 '+fs+F;g.textAlign='center';g.textBaseline='middle';g.fillText(t,red.x,red.y+fs*.05);
-  g.restore();g.textAlign='left';
+/* title styles: name, height for a width of 1, tilt */
+const STYLES=[['Tape',.25,-.035],['Sticker',.27,.03],['Paper',.3,-.02],['Name tag',.56,.02],['Black bar',.26,0]];
+let look=Math.max(0,STYLES.findIndex(x=>x[0]===savedLook));
+function fit(c,t,font,w,size){c.font=font.replace('$','100');const s=Math.min(size,t?w/c.measureText(t).width*100:size);c.font=font.replace('$',s);return s}
+function paintTitle(c,k,w,h,t){ // draws around 0,0
+  const box=(x,y,W,H,q)=>{c.beginPath();c.roundRect?c.roundRect(x,y,W,H,q):c.rect(x,y,W,H)},soft=(b,y)=>{c.shadowColor='#0005';c.shadowBlur=b;c.shadowOffsetY=y},flat=()=>{c.shadowColor='transparent'};
+  c.save();c.textAlign='center';c.textBaseline='middle';
+  if(k===0){ // washi tape with cut ends and handwriting
+    const n=7,z=h*.09;c.beginPath();c.moveTo(-w/2,-h/2);c.lineTo(w/2,-h/2);for(let i=1;i<=n*2;i++)c.lineTo(w/2-(i%2?z:0),-h/2+h*i/(n*2));c.lineTo(-w/2,h/2);for(let i=1;i<=n*2;i++)c.lineTo(-w/2+(i%2?z:0),h/2-h*i/(n*2));c.closePath();
+    soft(h*.12,h*.04);c.fillStyle='#ffd86b';c.fill();flat();c.save();c.clip();c.fillStyle='#ffe69a';for(let x=-w;x<w;x+=h*.5){c.beginPath();c.moveTo(x,h/2);c.lineTo(x+h*.22,h/2);c.lineTo(x+h*.72,-h/2);c.lineTo(x+h*.5,-h/2);c.fill()}c.restore();
+    c.fillStyle='#3a2a18';fit(c,t,'700 $px Caveat,cursive',w*.84,h*.78);c.fillText(t,0,h*.02);
+  }else if(k===1){ // sticker with a white edge
+    const e=h*.09;soft(h*.14,h*.05);c.fillStyle='#fff';box(-w/2,-h/2,w,h,h*.42);c.fill();flat();c.fillStyle='#ff8fb1';box(-w/2+e,-h/2+e,w-e*2,h-e*2,h*.34);c.fill();
+    c.fillStyle='#fff';fit(c,t,'700 $px Nunito,Arial,sans-serif',w*.8,h*.5);c.fillText(t,0,h*.04);
+  }else if(k===2){ // torn paper with typewriter text
+    const R=i=>((Math.sin(i*12.9898)*43758.5453)%1+1)%1,m=26;c.beginPath();for(let i=0;i<=m;i++)c[i?'lineTo':'moveTo'](-w/2+w*i/m,-h/2+R(i)*h*.07);for(let i=0;i<=m;i++)c.lineTo(w/2-w*i/m,h/2-R(i+50)*h*.09);c.closePath();
+    soft(h*.14,h*.05);c.fillStyle='#fffaf0';c.fill();flat();c.fillStyle='#b9d3ea';for(const y of [-.2,.1,.4])c.fillRect(-w/2,h*y,w,Math.max(1,h*.012));c.fillStyle='#e58b8b';c.fillRect(-w*.42,-h*.42,Math.max(1,h*.014),h*.82);
+    c.fillStyle='#2b2b33';fit(c,t,'400 $px "Special Elite","Courier New",monospace',w*.74,h*.42);c.fillText(t,w*.03,h*.03);
+  }else if(k===3){ // name tag
+    soft(h*.08,h*.03);c.fillStyle='#3d6ff0';box(-w/2,-h/2,w,h,h*.13);c.fill();flat();c.fillStyle='#fff';fit(c,'HELLO','700 $px Nunito,Arial,sans-serif',w*.8,h*.23);c.fillText('HELLO',0,-h*.355);fit(c,'my name is','700 $px Nunito,Arial,sans-serif',w*.8,h*.115);c.fillText('my name is',0,-h*.205);c.fillRect(-w/2,-h*.125,w,h*.52);
+    c.fillStyle='#22252b';fit(c,t,'700 $px Caveat,cursive',w*.86,h*.46);c.fillText(t,0,h*.14);
+  }else{c.fillStyle='#000';c.fillRect(-w/2,-h/2,w,h);c.fillStyle='#fff';fit(c,t,'700 $px "Courier New",Courier,monospace',w*.9,h*.56);c.fillText(t,0,h*.03)}
+  c.restore();
 }
+function drawRed(h){
+  redBox();g.save();g.beginPath();g.rect(0,0,1080,h);g.clip();g.translate(red.x,red.y);g.rotate(STYLES[look][2]);
+  paintTitle(g,look,red.w,red.h,red.moved||rolling?$('word').value.trim():'drag me');g.restore();g.textAlign='left';
+}
+$('looks').innerHTML=STYLES.map((x,i)=>'<button type="button" data-i="'+i+'" aria-label="'+x[0]+'" title="'+x[0]+'"><canvas width="240" height="132"></canvas></button>').join('');
+function showLooks(){[...$('looks').children].forEach((b,i)=>{b.setAttribute('aria-pressed',i===look);const c=b.firstChild.getContext('2d'),w=i===3?190:214;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,240,132);c.translate(120,66);c.rotate(STYLES[i][2]);paintTitle(c,i,w,w*STYLES[i][1],i===4?'REDACTED':'Today')})}
+showLooks();$('looks').onclick=e=>{const b=e.target.closest('button');if(!b||rolling)return;look=+b.dataset.i;showLooks();store()};
 const showWord=()=>$('wordf').hidden=!$('redact').checked;showWord();for(const k of ['word','bsize'])$(k).addEventListener('input',store);
 $('redact').addEventListener('change',()=>{showWord();store();say($('redact').checked&&!live?'Turn your camera on to place the title.':'')});
 function drawCam(h){
@@ -308,7 +336,7 @@ function draw(){
   drawPage();drawCam(barY());drawBar();drawMouse();
 }
 function loop(){
-  if(rec){const t=(performance.now()-t0)/1000;if(t>=CAP)finish()}
+  if(rec){const t=(performance.now()-t0)/1000;$('secs').textContent=Math.floor(t)+(Math.floor(t)===1?' second':' seconds');if(t>=CAP)finish()}
   if(!rendering)draw();
   tick();requestAnimationFrame(loop);
 }
@@ -356,7 +384,7 @@ const up=e=>{if(drag?.cam||drag?.red)store();press='';drag=null;if(e.pointerType
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('dblclick',e=>{const p=pt(e);if(waiting||target(p.x,p.y)!=='page')return;let a=hit(p.x,p.y),b=a;while(a>0&&/\S/.test(text[a-1]))a--;while(b<text.length&&/\S/.test(text[b]))b++;words.setSelectionRange(a,b);sync()});
 for(const k of ['split','res'])$(k).addEventListener('input',store);
-Promise.all(['400 30px Nunito','700 30px Nunito','italic 400 30px Nunito','italic 700 30px Nunito','400 30px Caveat','700 30px Caveat','400 30px "Special Elite"'].map(f=>document.fonts.load(f))).then(()=>{wid.clear();lay=null}).catch(()=>{});
+Promise.all(['400 30px Nunito','700 30px Nunito','italic 400 30px Nunito','italic 700 30px Nunito','400 30px Caveat','700 30px Caveat','400 30px "Special Elite"'].map(f=>document.fonts.load(f))).then(()=>{wid.clear();lay=null;showLooks()}).catch(()=>{});
 
 /* microphone: real sound, with no noise removal because that would delete the key clicks */
 let ac=null,bus,out,vol,play,mic=null;
@@ -432,7 +460,7 @@ const mime=snd=>{
 const rate=w=>w>800?1e7:6e6;
 const dot=on=>{$('live').classList.toggle('rec',on);$('live').setAttribute('aria-label',on?'Recording':'Camera on')};
 function lock(on){if(!on)dot(false);for(const i of ['cam','split','res','redact','word','bsize','mic','save','play','del'])$(i).disabled=on;$('make').hidden=on;$('cam').hidden=on;$('stop').hidden=!on;$('fin').hidden=true}
-function reset(){rolling=false;words.value=text=saved.text;sty=saved.sty;align=saved.align;words.readOnly=false;words.setSelectionRange(startPos(),startPos());selA=-1;sync();menu='';lay=null;lock(false)}
+function reset(){rolling=false;$('secs').textContent='';words.value=text=saved.text;sty=saved.sty;align=saved.align;words.readOnly=false;words.setSelectionRange(startPos(),startPos());selA=-1;sync();menu='';lay=null;lock(false)}
 $('form').onsubmit=async e=>{
   e.preventDefault();if(rec||waiting||rendering)return;
   audio();if(!live){await $('cam').onclick();if(!live)return}
