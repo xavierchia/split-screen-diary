@@ -69,10 +69,11 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--go)}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 22px}
 .sw{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.sw input{width:22px;height:22px;margin:0;accent-color:var(--go)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#lookl{display:block;margin:12px 0 6px}#looks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#looks button{padding:2px;min-height:44px;border-radius:10px;border-width:2px;border-color:transparent;background:#e2e1de}#looks [aria-pressed=true]{border-color:var(--go)}#looks canvas{display:block;width:100%;pointer-events:none}
-#wordf label:not(.sr){display:block;margin-top:12px}
+#wordf{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 22px;padding:16px;border-radius:16px;background:#e6e4e0}#wordf .all{grid-column:1/-1}
+#looks{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}#looks button{padding:2px;min-height:44px;border-radius:10px;border-width:2px;border-color:transparent;background:#f7f6f4}#looks [aria-pressed=true]{border-color:var(--go)}#looks canvas{display:block;width:100%;pointer-events:none}
 #word{width:100%;min-height:46px;padding:8px 14px;font-family:inherit;font-size:16px;font-weight:600;border:2px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink)}
 #secs{min-height:26px;font-weight:700;font-variant-numeric:tabular-nums}
+#word::placeholder{color:#8b8d93;opacity:1;font-weight:400}
 #msg{position:absolute;left:12px;right:44px;top:12px;padding:10px 14px;border-radius:12px;background:#fff;color:#a3122a;font-size:14px;line-height:1.4;font-weight:600;box-shadow:0 3px 14px #0006;pointer-events:none}
 #msg:empty{display:none}
 #out{display:grid;gap:16px;border-top:2px solid var(--line);padding-top:22px}
@@ -95,7 +96,12 @@ dialog{border:0;border-radius:18px;padding:24px;max-width:min(340px,90vw);backgr
   <div class="f" style="gap:10px"><h1>Split screen diary</h1><ol><li>Click “Start recording”.</li><li>Start writing.</li><li>Press “Finish” when you’re done.</li></ol></div>
   <div class="two">
     <div class="f"><span class="lab">Sound</span><label class="sw"><input type="checkbox" id="mic">Use my microphone</label></div>
-    <div class="f"><span class="lab">Title</span><label class="sw"><input type="checkbox" id="redact">Add a title</label><div id="wordf" hidden><label for="word" class="sr">Title</label><input type="text" id="word" maxlength="24" value="Title" placeholder="Title" autocomplete="off"><span class="lab" id="lookl">Title style</span><div id="looks" role="group" aria-labelledby="lookl"></div><label for="bsize">Title size</label><input type="range" id="bsize" min="12" max="100" value="40"></div></div>
+    <div class="f"><span class="lab">Title</span><label class="sw"><input type="checkbox" id="redact">Add a title</label></div>
+    <div id="wordf" hidden>
+      <div class="f"><label for="word">Title text</label><input type="text" id="word" maxlength="24" value="" placeholder="Dear diary" autocomplete="off"></div>
+      <div class="f"><label for="bsize">Title size</label><input type="range" id="bsize" min="12" max="100" value="40"></div>
+      <div class="f all"><span class="lab" id="lookl">Title style</span><div id="looks" role="group" aria-labelledby="lookl"></div></div>
+    </div>
     <div class="f"><label for="split">Selfie height</label><input type="range" id="split" min="25" max="60" value="36"></div>
     <div class="f"><label for="res">Video quality</label><select id="res"><option value="1080">1080p</option><option value="720">720p, for older devices</option></select></div>
   </div>
@@ -131,7 +137,7 @@ document.fonts?.addEventListener?.('loadingdone',()=>{wid.clear();lay=null});
 
 let savedRed=null,savedLook='';
 /* settings come back on the next visit; every entry starts empty */
-try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)for(const k of ['split','res'])if(s[k])$(k).value=s[k];if(s&&s.redact)$('redact').checked=true;if(s&&s.red)savedRed=s.red;if(s&&s.style)savedLook=s.style;if(s&&s.bsize)$('bsize').value=s.bsize;if(s&&typeof s.word==='string'&&s.word!=='REDACTED')$('word').value=s.word;if(s&&Date.now()-s.asked<12e4)$('mic').checked=true}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)for(const k of ['split','res'])if(s[k])$(k).value=s[k];if(s&&s.redact)$('redact').checked=true;if(s&&s.red)savedRed=s.red;if(s&&s.style)savedLook=s.style;if(s&&s.bsize)$('bsize').value=s.bsize;if(s&&typeof s.word==='string'&&!/^(REDACTED|Title)$/.test(s.word))$('word').value=s.word;if(s&&Date.now()-s.asked<12e4)$('mic').checked=true}catch(e){}
 text=words.value='';sty=[];pen=base;
 let asked=0; // when the microphone was last requested: allowing it can reload the page
 function store(){if(rec||waiting)return;try{localStorage.setItem(KEY,JSON.stringify({split:$('split').value,res:$('res').value,redact:$('redact').checked,red,word:$('word').value,bsize:$('bsize').value,style:STYLES[look][0],asked}))}catch(e){}}
@@ -320,7 +326,7 @@ function drawRed(h){
   paintTitle(g,look,red.w,red.h,red.moved||rolling?$('word').value.trim():'drag me');g.restore();g.textAlign='left';
 }
 $('looks').innerHTML=STYLES.map((x,i)=>'<button type="button" data-i="'+i+'" aria-label="'+x[0]+'" title="'+x[0]+'"><canvas width="240" height="132"></canvas></button>').join('');
-function showLooks(){[...$('looks').children].forEach((b,i)=>{b.setAttribute('aria-pressed',i===look);const c=b.firstChild.getContext('2d'),w=i===3?190:214;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,240,132);c.translate(120,66);c.rotate(STYLES[i][2]);paintTitle(c,i,w,w*STYLES[i][1],i===4?'REDACTED':'Today')})}
+function showLooks(){[...$('looks').children].forEach((b,i)=>{b.setAttribute('aria-pressed',i===look);const c=b.firstChild.getContext('2d'),w=i===3?190:214;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,240,132);c.translate(120,66);c.rotate(STYLES[i][2]);paintTitle(c,i,w,w*STYLES[i][1],i===3?'Bob':'hello')})}
 showLooks();$('looks').onclick=e=>{const b=e.target.closest('button');if(!b||rolling)return;look=+b.dataset.i;showLooks();store()};
 const showWord=()=>$('wordf').hidden=!$('redact').checked;showWord();for(const k of ['word','bsize'])$(k).addEventListener('input',store);
 $('redact').addEventListener('change',()=>{showWord();store();say($('redact').checked&&!live?'Turn your camera on to place the title.':'')});
